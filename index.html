@@ -25,6 +25,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif; }
     body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
     .container { max-width: 460px; margin: 0 auto; }
+    .container.wide { max-width: 820px; }
 
     .header {
       background: var(--primary);
@@ -32,9 +33,14 @@
       border-radius: 16px;
       padding: 18px 20px;
       margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
     }
     .header h1 { margin: 0 0 4px; font-size: 19px; }
     .header p { margin: 0; font-size: 13px; color: #cbd5e1; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
     .card {
       background: var(--card);
@@ -56,7 +62,7 @@
     .badge-err { background: var(--err-bg); color: var(--err); }
 
     label.field-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-    input[type="text"], input[type="tel"], textarea {
+    input[type="text"], input[type="tel"], input[type="number"], input[type="date"], input[type="month"], select, textarea {
       width: 100%;
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -65,11 +71,16 @@
       outline: none;
       background: #fff;
     }
-    input[type="text"]:focus, input[type="tel"]:focus, textarea:focus { border-color: var(--accent); }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     textarea { resize: vertical; min-height: 76px; }
 
     .field-group { margin-bottom: 12px; }
     .field-group:last-child { margin-bottom: 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 640px) {
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
 
     .photo-box {
       border: 1.5px dashed #cbd5e1;
@@ -94,7 +105,35 @@
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-accent { background: var(--accent); color: #fff; }
-    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--border); padding: 9px 12px; font-size: 13px; border-radius: 10px; width: auto; }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--border); padding: 8px 12px; font-size: 13px; border-radius: 10px; width: auto; cursor: pointer; font-weight: 600; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; width: auto; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .kpi-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { background: #f1f5f9; font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
 
     .status-box {
       border-radius: 12px;
@@ -113,13 +152,19 @@
   </style>
 </head>
 <body>
-  <div class="container">
+  <div class="container" id="mainContainer">
     <div class="header">
-      <h1>บันทึกการตรวจจุด รปภ.</h1>
-      <p id="userSubtitle">กำลังเชื่อมต่อ LINE...</p>
+      <div>
+        <h1 id="pageTitle">บันทึกการตรวจจุด รปภ.</h1>
+        <p id="userSubtitle">กำลังเชื่อมต่อ LINE...</p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn-outline hidden" id="openAdminBtn">Admin</button>
+        <button type="button" class="btn-outline hidden" id="backPatrolBtn">หน้าสแกน</button>
+      </div>
     </div>
 
-    <!-- การ์ดผูกบัญชี LINE (แสดงเมื่อ mode=bind หรือยังไม่ได้ผูกบัญชี) -->
+    <!-- การ์ดผูกบัญชี LINE -->
     <div class="card hidden" id="bindCard">
       <h2 style="margin:0 0 6px; font-size:16px;">ผูกบัญชี LINE กับรหัสเจ้าหน้าที่</h2>
       <p class="muted-note" style="margin:0 0 12px;">
@@ -128,12 +173,12 @@
 
       <div class="field-group">
         <label class="field-label" for="bindGuardId">รหัสเจ้าหน้าที่ (Guard ID)</label>
-        <input type="text" id="bindGuardId" placeholder="เช่น LP000" autocomplete="off" />
+        <input type="text" id="bindGuardId" placeholder="เช่น LP01" autocomplete="off" />
       </div>
 
       <div class="field-group">
         <label class="field-label" for="bindCode">รหัสผูกบัญชีแบบใช้ครั้งเดียว (Bind Code - ถ้ามี)</label>
-        <input type="text" id="bindCode" placeholder="เช่น 4829" autocomplete="off" />
+        <input type="text" id="bindCode" placeholder="เว้นว่างได้หากใช้เบอร์โทร" autocomplete="off" />
       </div>
 
       <div class="field-group">
@@ -142,6 +187,187 @@
       </div>
 
       <button type="button" class="btn btn-accent" id="bindSubmitBtn">ยืนยันการผูกบัญชี LINE</button>
+    </div>
+
+    <!-- โหมด Admin / Superadmin -->
+    <div class="hidden" id="adminSection">
+      <div class="card">
+        <div class="row">
+          <span class="label">สิทธิ์ที่ใช้งาน</span>
+          <span class="value"><span class="badge badge-ok" id="adminRoleBadge">-</span></span>
+        </div>
+        <div class="row">
+          <span class="label">ลิงก์ผูกบัญชีสำหรับคนใหม่</span>
+          <span class="value">
+            <button type="button" class="btn-outline btn-sm" id="copyBindLinkBtn">คัดลอกลิงก์ Bind</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="dashboard">Dashboard</button>
+        <button type="button" class="tab-btn" data-tab="guards">Guards</button>
+        <button type="button" class="tab-btn" data-tab="checkpoints">Checkpoints</button>
+      </div>
+
+      <!-- แท็บ Dashboard -->
+      <div class="card" id="tabDashboard">
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div>
+            <label class="field-label" for="dashPeriod">มุมมองรายงาน</label>
+            <select id="dashPeriod">
+              <option value="day">รายวัน (Day)</option>
+              <option value="month">รายเดือน (Month)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="dashDate">เลือกวันที่ / เดือน</label>
+            <input type="date" id="dashDate" />
+            <input type="month" id="dashMonth" class="hidden" />
+          </div>
+        </div>
+
+        <div class="grid-4" style="margin-bottom:14px;">
+          <div class="kpi-card">
+            <div class="label">สแกนทั้งหมด</div>
+            <div class="kpi-val" id="kpiTotal">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">ในระยะ (Valid)</div>
+            <div class="kpi-val" id="kpiValid">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">นอกระยะ</div>
+            <div class="kpi-val" id="kpiOut">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">เจ้าหน้าที่ที่สแกน</div>
+            <div class="kpi-val" id="kpiGuards">0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Guard ID</th>
+                <th>ชื่อ</th>
+                <th>จำนวนสแกน</th>
+                <th>จำนวนจุดไม่ซ้ำ</th>
+              </tr>
+            </thead>
+            <tbody id="dashByGuardBody">
+              <tr><td colspan="4">กำลังโหลด...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- แท็บ Guards -->
+      <div class="card hidden" id="tabGuards">
+        <h3 style="margin:0 0 10px; font-size:16px;">เพิ่ม / อัปเดตเจ้าหน้าที่</h3>
+        <div class="grid-2">
+          <div class="field-group">
+            <label class="field-label" for="admGuardId">Guard ID (ตัวพิมพ์ใหญ่)</label>
+            <input type="text" id="admGuardId" placeholder="เช่น LP02" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admGuardName">ชื่อ-นามสกุล</label>
+            <input type="text" id="admGuardName" placeholder="เช่น Somchai" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admGuardPhone">เบอร์โทร</label>
+            <input type="tel" id="admGuardPhone" placeholder="08xxxxxxxx" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admGuardRole">Role</label>
+            <select id="admGuardRole">
+              <option value="Security">Security</option>
+              <option value="Admin" id="optRoleAdmin" class="hidden">Admin</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="btn btn-accent" id="admSaveGuardBtn" style="margin-bottom:14px;">บันทึกเจ้าหน้าที่</button>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>ชื่อ</th>
+                <th>Role</th>
+                <th>LINE</th>
+                <th>Status</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="admGuardsBody">
+              <tr><td colspan="6">กำลังโหลด...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- แท็บ Checkpoints -->
+      <div class="card hidden" id="tabCheckpoints">
+        <h3 style="margin:0 0 10px; font-size:16px;">เพิ่มจุด Check-in</h3>
+        <div class="grid-2">
+          <div class="field-group">
+            <label class="field-label" for="admTagId">Tag ID</label>
+            <input type="text" id="admTagId" placeholder="เช่น Tag005" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admCpName">ชื่อจุดตรวจ</label>
+            <input type="text" id="admCpName" placeholder="เช่น Back Gate" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admZone">Zone</label>
+            <input type="text" id="admZone" placeholder="เช่น Entrance" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admRoute">Route Name</label>
+            <input type="text" id="admRoute" value="Perimeter 1" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admSeq">Sequence No</label>
+            <input type="number" id="admSeq" value="5" min="1" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admRadius">รัศมี (เมตร)</label>
+            <input type="number" id="admRadius" value="30" min="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admLat">Latitude</label>
+            <input type="text" id="admLat" placeholder="7.964..." />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="admLng">Longitude</label>
+            <input type="text" id="admLng" placeholder="98.285..." />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+          <button type="button" class="btn-outline" id="admFillGpsBtn">ดึงพิกัดปัจจุบัน (GPS)</button>
+          <button type="button" class="btn btn-accent" id="admAddCpBtn" style="flex:1; min-width:180px;">เพิ่มจุดตรวจ</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Tag ID</th>
+                <th>ชื่อจุด</th>
+                <th>Route</th>
+                <th>Status</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="admCheckpointsBody">
+              <tr><td colspan="6">กำลังโหลด...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <!-- การ์ดข้อมูลจุดตรวจ -->
@@ -190,14 +416,14 @@
   </div>
 
   <script>
-    // ====== ตั้งค่าให้ตรงกับระบบของคุณ ======
     const LIFF_ID = '2013296953-sZyfVFrN';
     const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwp4rfpj4OgylEMLrycr5n_FkMb-eyTexyIZcLm9EDgHqQz3i-QPYSoAUD2QS4RzGRq/exec';
-    // ======================================
+    const BIND_URL = `https://liff.line.me/${LIFF_ID}?mode=bind`;
 
     const state = {
       lineUserId: '',
       displayName: '',
+      role: 'Security',
       tagId: '',
       mode: 'patrol',
       scanMethod: 'NFC',
@@ -209,12 +435,45 @@
     };
 
     const el = {
+      mainContainer: document.getElementById('mainContainer'),
+      pageTitle: document.getElementById('pageTitle'),
       userSubtitle: document.getElementById('userSubtitle'),
+      openAdminBtn: document.getElementById('openAdminBtn'),
+      backPatrolBtn: document.getElementById('backPatrolBtn'),
       bindCard: document.getElementById('bindCard'),
       bindGuardId: document.getElementById('bindGuardId'),
       bindCode: document.getElementById('bindCode'),
       bindPhone: document.getElementById('bindPhone'),
       bindSubmitBtn: document.getElementById('bindSubmitBtn'),
+      adminSection: document.getElementById('adminSection'),
+      adminRoleBadge: document.getElementById('adminRoleBadge'),
+      copyBindLinkBtn: document.getElementById('copyBindLinkBtn'),
+      dashPeriod: document.getElementById('dashPeriod'),
+      dashDate: document.getElementById('dashDate'),
+      dashMonth: document.getElementById('dashMonth'),
+      kpiTotal: document.getElementById('kpiTotal'),
+      kpiValid: document.getElementById('kpiValid'),
+      kpiOut: document.getElementById('kpiOut'),
+      kpiGuards: document.getElementById('kpiGuards'),
+      dashByGuardBody: document.getElementById('dashByGuardBody'),
+      admGuardId: document.getElementById('admGuardId'),
+      admGuardName: document.getElementById('admGuardName'),
+      admGuardPhone: document.getElementById('admGuardPhone'),
+      admGuardRole: document.getElementById('admGuardRole'),
+      optRoleAdmin: document.getElementById('optRoleAdmin'),
+      admSaveGuardBtn: document.getElementById('admSaveGuardBtn'),
+      admGuardsBody: document.getElementById('admGuardsBody'),
+      admTagId: document.getElementById('admTagId'),
+      admCpName: document.getElementById('admCpName'),
+      admZone: document.getElementById('admZone'),
+      admRoute: document.getElementById('admRoute'),
+      admSeq: document.getElementById('admSeq'),
+      admRadius: document.getElementById('admRadius'),
+      admLat: document.getElementById('admLat'),
+      admLng: document.getElementById('admLng'),
+      admFillGpsBtn: document.getElementById('admFillGpsBtn'),
+      admAddCpBtn: document.getElementById('admAddCpBtn'),
+      admCheckpointsBody: document.getElementById('admCheckpointsBody'),
       patrolInfoCard: document.getElementById('patrolInfoCard'),
       patrolFormCard: document.getElementById('patrolFormCard'),
       tagIdText: document.getElementById('tagIdText'),
@@ -245,23 +504,37 @@
       if (state.scanMethod !== 'NFC') {
         el.scanMethodBadge.className = 'badge badge-warn';
       }
+
+      const today = new Date().toISOString().slice(0, 10);
+      el.dashDate.value = today;
+      el.dashMonth.value = today.slice(0, 7);
     }
 
-    function showBindUI(reasonHtml) {
-      el.bindCard.classList.remove('hidden');
+    function setModeUI(mode) {
+      state.mode = mode;
+      hideResult();
+      el.bindCard.classList.add('hidden');
+      el.adminSection.classList.add('hidden');
       el.patrolInfoCard.classList.add('hidden');
       el.patrolFormCard.classList.add('hidden');
       el.submitBtn.classList.add('hidden');
-      if (reasonHtml) {
-        showResult('warn', reasonHtml);
-      }
-    }
+      el.mainContainer.classList.remove('wide');
+      el.backPatrolBtn.classList.add('hidden');
 
-    function showPatrolUI() {
-      el.bindCard.classList.add('hidden');
-      el.patrolInfoCard.classList.remove('hidden');
-      el.patrolFormCard.classList.remove('hidden');
-      el.submitBtn.classList.remove('hidden');
+      if (mode === 'bind') {
+        el.pageTitle.textContent = 'ผูกบัญชี LINE';
+        el.bindCard.classList.remove('hidden');
+      } else if (mode === 'admin') {
+        el.pageTitle.textContent = 'แผงควบคุมผู้ดูแลระบบ';
+        el.mainContainer.classList.add('wide');
+        el.adminSection.classList.remove('hidden');
+        el.backPatrolBtn.classList.remove('hidden');
+      } else {
+        el.pageTitle.textContent = 'บันทึกการตรวจจุด รปภ.';
+        el.patrolInfoCard.classList.remove('hidden');
+        el.patrolFormCard.classList.remove('hidden');
+        el.submitBtn.classList.remove('hidden');
+      }
     }
 
     function showResult(type, html) {
@@ -272,6 +545,15 @@
 
     function hideResult() {
       el.resultBox.style.display = 'none';
+    }
+
+    async function postGas(payload) {
+      const res = await fetch(GAS_WEBAPP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
     }
 
     async function initLiff() {
@@ -287,10 +569,16 @@
         el.userSubtitle.textContent = `เจ้าหน้าที่: ${state.displayName}`;
 
         if (state.mode === 'bind') {
-          showBindUI('');
+          setModeUI('bind');
           return;
         }
 
+        if (state.mode === 'admin') {
+          await loadAdminBootstrap();
+          return;
+        }
+
+        setModeUI('patrol');
         if (!state.tagId) {
           el.checkpointNameText.textContent = 'ไม่พบ tag_id ในลิงก์';
           showResult('err', 'กรุณาแตะป้าย NFC ใหม่อีกครั้ง เนื่องจากลิงก์ไม่มีรหัสจุดตรวจ');
@@ -316,17 +604,21 @@
         if (!data.ok) {
           el.checkpointNameText.textContent = 'ไม่สามารถตรวจสอบได้';
           if (data.error === 'UNAUTHORIZED') {
-            showBindUI('บัญชี LINE นี้ยังไม่ได้ผูกกับรหัสเจ้าหน้าที่ กรุณากรอกข้อมูลด้านล่างเพื่อผูกบัญชี');
-            el.submitBtn.disabled = true;
+            setModeUI('bind');
+            showResult('warn', 'บัญชี LINE นี้ยังไม่ได้ผูกกับรหัสเจ้าหน้าที่ กรุณากรอกข้อมูลด้านล่างเพื่อผูกบัญชี');
             return false;
           }
           showResult('warn', 'ไม่พบข้อมูลจุดตรวจในระบบ หรือจุดตรวจถูกปิดใช้งาน');
           return false;
         }
 
-        showPatrolUI();
+        setModeUI('patrol');
+        state.role = (data.guard && data.guard.role) || 'Security';
         el.userSubtitle.textContent = `${data.guard.full_name} (${data.guard.guard_id})`;
         el.checkpointNameText.textContent = `${data.checkpoint.checkpoint_name} (${data.checkpoint.zone})`;
+        if (['admin', 'superadmin'].includes(String(state.role).toLowerCase())) {
+          el.openAdminBtn.classList.remove('hidden');
+        }
         return true;
       } catch (_) {
         el.checkpointNameText.textContent = state.tagId;
@@ -334,8 +626,202 @@
       }
     }
 
+    async function loadAdminBootstrap() {
+      setModeUI('admin');
+      const data = await postGas({ action: 'admin_bootstrap', line_user_id: state.lineUserId });
+      if (!data.ok) {
+        showResult('err', 'ไม่มีสิทธิ์เข้าใช้งานหน้า Admin หรือบัญชีไม่ได้รับอนุญาต');
+        return;
+      }
+      state.role = data.role;
+      el.adminRoleBadge.textContent = data.role;
+      el.userSubtitle.textContent = `${data.actor.full_name} (${data.actor.guard_id})`;
+      el.optRoleAdmin.classList.toggle('hidden', data.role !== 'Superadmin');
+      renderGuardsTable(data.guards || []);
+      renderCheckpointsTable(data.checkpoints || []);
+      await loadDashboard();
+    }
+
+    function renderGuardsTable(guards) {
+      if (!guards.length) {
+        el.admGuardsBody.innerHTML = '<tr><td colspan="6">ไม่มีข้อมูล</td></tr>';
+        return;
+      }
+      el.admGuardsBody.innerHTML = guards.map((g) => {
+        const isAdminRole = ['admin', 'superadmin'].includes(String(g.role).toLowerCase());
+        const canToggle = state.role === 'Superadmin' || !isAdminRole;
+        const nextStatus = g.status === 'Active' ? 'Inactive' : 'Active';
+        return `
+          <tr>
+            <td>${g.guard_id}</td>
+            <td>${g.full_name}</td>
+            <td>${g.role}</td>
+            <td>${g.line_user_id ? 'ผูกแล้ว' : 'ยังไม่ผูก'}</td>
+            <td><span class="badge ${g.status === 'Active' ? 'badge-ok' : 'badge-err'}">${g.status}</span></td>
+            <td>
+              ${canToggle
+                ? `<button type="button" class="btn-outline btn-sm" onclick="toggleGuardStatus('${g.guard_id}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>`
+                : '<span class="muted-note">จำกัดสิทธิ์</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderCheckpointsTable(checkpoints) {
+      if (!checkpoints.length) {
+        el.admCheckpointsBody.innerHTML = '<tr><td colspan="6">ไม่มีข้อมูล</td></tr>';
+        return;
+      }
+      el.admCheckpointsBody.innerHTML = checkpoints.map((c) => {
+        const nextStatus = c.status === 'Active' ? 'Inactive' : 'Active';
+        return `
+          <tr>
+            <td>${c.sequence_no}</td>
+            <td>${c.tag_id}</td>
+            <td>${c.checkpoint_name}</td>
+            <td>${c.route_name}</td>
+            <td><span class="badge ${c.status === 'Active' ? 'badge-ok' : 'badge-err'}">${c.status}</span></td>
+            <td>
+              <button type="button" class="btn-outline btn-sm" onclick="toggleCheckpointStatus('${c.tag_id}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadDashboard() {
+      const period = el.dashPeriod.value;
+      const dateValue = period === 'month' ? el.dashMonth.value : el.dashDate.value;
+      const data = await postGas({
+        action: 'admin_dashboard',
+        line_user_id: state.lineUserId,
+        period,
+        date_value: dateValue
+      });
+      if (!data.ok) return;
+      el.kpiTotal.textContent = data.summary.total || 0;
+      el.kpiValid.textContent = data.summary.valid || 0;
+      el.kpiOut.textContent = data.summary.out_of_range || 0;
+      el.kpiGuards.textContent = data.summary.active_guards || 0;
+
+      const rows = data.by_guard || [];
+      el.dashByGuardBody.innerHTML = rows.length
+        ? rows.map((r) => `<tr><td>${r.guard_id}</td><td>${r.full_name || '-'}</td><td>${r.scans}</td><td>${r.unique_tags}</td></tr>`).join('')
+        : '<tr><td colspan="4">ไม่มีข้อมูลในช่วงที่เลือก</td></tr>';
+    }
+
+    window.toggleGuardStatus = async (guardId, status) => {
+      const data = await postGas({
+        action: 'admin_toggle_guard_status',
+        line_user_id: state.lineUserId,
+        guard_id: guardId,
+        status
+      });
+      if (!data.ok) return showResult('err', data.error || 'เปลี่ยนสถานะไม่สำเร็จ');
+      showResult('ok', `อัปเดตสถานะ ${guardId} เป็น ${status} แล้ว`);
+      await loadAdminBootstrap();
+    };
+
+    window.toggleCheckpointStatus = async (tagId, status) => {
+      const data = await postGas({
+        action: 'admin_toggle_checkpoint_status',
+        line_user_id: state.lineUserId,
+        tag_id: tagId,
+        status
+      });
+      if (!data.ok) return showResult('err', data.error || 'เปลี่ยนสถานะจุดตรวจไม่สำเร็จ');
+      showResult('ok', `อัปเดตสถานะจุด ${tagId} เป็น ${status} แล้ว`);
+      await loadAdminBootstrap();
+    };
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.getElementById('tabDashboard').classList.toggle('hidden', tab !== 'dashboard');
+        document.getElementById('tabGuards').classList.toggle('hidden', tab !== 'guards');
+        document.getElementById('tabCheckpoints').classList.toggle('hidden', tab !== 'checkpoints');
+      });
+    });
+
+    el.dashPeriod.addEventListener('change', () => {
+      const isMonth = el.dashPeriod.value === 'month';
+      el.dashDate.classList.toggle('hidden', isMonth);
+      el.dashMonth.classList.toggle('hidden', !isMonth);
+      loadDashboard();
+    });
+    el.dashDate.addEventListener('change', loadDashboard);
+    el.dashMonth.addEventListener('change', loadDashboard);
+
+    el.copyBindLinkBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(BIND_URL);
+      showResult('ok', `คัดลอกลิงก์ผูกบัญชีแล้ว: ${BIND_URL}`);
+    });
+
+    el.admSaveGuardBtn.addEventListener('click', async () => {
+      const payload = {
+        action: 'admin_upsert_guard',
+        line_user_id: state.lineUserId,
+        guard_id: el.admGuardId.value.trim().toUpperCase(),
+        full_name: el.admGuardName.value.trim(),
+        phone: el.admGuardPhone.value.trim(),
+        role: el.admGuardRole.value
+      };
+      if (!payload.guard_id || !payload.full_name) {
+        return showResult('err', 'กรุณากรอก Guard ID และชื่อ-นามสกุล');
+      }
+      const data = await postGas(payload);
+      if (!data.ok) return showResult('err', data.error || 'บันทึกเจ้าหน้าที่ไม่สำเร็จ');
+      showResult('ok', `บันทึกเจ้าหน้าที่ ${payload.guard_id} เรียบร้อยแล้ว`);
+      el.admGuardId.value = '';
+      el.admGuardName.value = '';
+      el.admGuardPhone.value = '';
+      await loadAdminBootstrap();
+    });
+
+    el.admFillGpsBtn.addEventListener('click', () => {
+      if (state.lat === null || state.lng === null) {
+        requestGps();
+        return showResult('warn', 'กำลังดึงพิกัด GPS ใหม่อีกครั้ง กดปุ่มนี้อีกครั้งเมื่อพร้อม');
+      }
+      el.admLat.value = state.lat.toFixed(6);
+      el.admLng.value = state.lng.toFixed(6);
+    });
+
+    el.admAddCpBtn.addEventListener('click', async () => {
+      const payload = {
+        action: 'admin_add_checkpoint',
+        line_user_id: state.lineUserId,
+        tag_id: el.admTagId.value.trim(),
+        checkpoint_name: el.admCpName.value.trim(),
+        zone: el.admZone.value.trim(),
+        route_name: el.admRoute.value.trim() || 'Perimeter 1',
+        sequence_no: Number(el.admSeq.value || 1),
+        lat: Number(el.admLat.value),
+        lng: Number(el.admLng.value),
+        allowed_radius_m: Number(el.admRadius.value || 30)
+      };
+      if (!payload.tag_id || !payload.checkpoint_name || Number.isNaN(payload.lat) || Number.isNaN(payload.lng)) {
+        return showResult('err', 'กรุณากรอก Tag ID, ชื่อจุดตรวจ และพิกัด lat/lng ให้ครบ');
+      }
+      const data = await postGas(payload);
+      if (!data.ok) return showResult('err', data.error || 'เพิ่มจุดตรวจไม่สำเร็จ');
+      showResult('ok', `เพิ่มจุดตรวจ ${payload.tag_id} เรียบร้อยแล้ว`);
+      el.admTagId.value = '';
+      el.admCpName.value = '';
+      await loadAdminBootstrap();
+    });
+
+    el.openAdminBtn.addEventListener('click', () => loadAdminBootstrap());
+    el.backPatrolBtn.addEventListener('click', () => {
+      setModeUI('patrol');
+      if (state.tagId) loadCheckpointInfo().then((ok) => { el.submitBtn.disabled = !ok; });
+    });
+
     el.bindSubmitBtn.addEventListener('click', async () => {
-      const guardId = el.bindGuardId.value.trim();
+      const guardId = el.bindGuardId.value.trim().toUpperCase();
       const bindCode = el.bindCode.value.trim();
       const phone = el.bindPhone.value.trim();
 
@@ -349,18 +835,13 @@
       hideResult();
 
       try {
-        const res = await fetch(GAS_WEBAPP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'bind',
-            line_user_id: state.lineUserId,
-            guard_id: guardId,
-            bind_code: bindCode,
-            phone: phone
-          })
+        const data = await postGas({
+          action: 'bind',
+          line_user_id: state.lineUserId,
+          guard_id: guardId,
+          bind_code: bindCode,
+          phone: phone
         });
-        const data = await res.json();
 
         if (!data.ok) {
           const map = {
@@ -380,9 +861,7 @@
 
         if (state.tagId) {
           const authorized = await loadCheckpointInfo();
-          if (authorized) {
-            el.submitBtn.disabled = false;
-          }
+          if (authorized) el.submitBtn.disabled = false;
         } else {
           el.bindSubmitBtn.textContent = 'ผูกบัญชีเรียบร้อยแล้ว';
         }
@@ -494,12 +973,7 @@
       };
 
       try {
-        const res = await fetch(GAS_WEBAPP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
+        const data = await postGas(payload);
 
         if (!data.ok) {
           const msgMap = {
