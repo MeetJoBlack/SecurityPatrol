@@ -82,16 +82,6 @@
       .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
 
-    .photo-box {
-      border: 1.5px dashed #cbd5e1;
-      border-radius: 12px;
-      padding: 12px;
-      text-align: center;
-      background: #f8fafc;
-    }
-    .photo-box input[type="file"] { display: none; }
-    .photo-preview { max-width: 100%; max-height: 220px; border-radius: 10px; margin-top: 10px; display: none; }
-
     .btn {
       width: 100%;
       border: none;
@@ -149,6 +139,27 @@
 
     .muted-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
     .hidden { display: none; }
+
+    /* โซนรายงานสำหรับพิมพ์ PDF (ซ่อนบนหน้าจอปกติ) */
+    #printReportSection { display: none; }
+
+    @page { size: A4 portrait; margin: 12mm; }
+    @media print {
+      body { background: #fff; padding: 0; color: #000; }
+      #mainContainer, #resultBox, .no-print { display: none !important; }
+      #printReportSection { display: block !important; }
+      .print-header { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+      .print-header h2 { margin: 0 0 4px; font-size: 18px; }
+      .print-meta { font-size: 12px; color: #334155; }
+      .print-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+      .print-kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
+      .print-kpi .label { font-size: 11px; color: #475569; }
+      .print-kpi .val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+      .print-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
+      .print-table th, .print-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; white-space: normal; }
+      .print-table th { background: #f1f5f9; }
+      .print-table tr { page-break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -225,6 +236,11 @@
             <input type="date" id="dashDate" />
             <input type="month" id="dashMonth" class="hidden" />
           </div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" class="btn-outline" id="exportPdfBtn">พิมพ์ / บันทึกเป็น PDF</button>
+          <span class="muted-note" style="margin:0;">หากเปิดใน LINE แล้วไม่ขึ้น Save as PDF ให้เปิดใน Safari/Chrome</span>
         </div>
 
         <div class="grid-4" style="margin-bottom:14px;">
@@ -394,25 +410,39 @@
       <div class="muted-note" id="gpsDetail"></div>
     </div>
 
-    <!-- การ์ดหมายเหตุและรูปถ่าย -->
+    <!-- การ์ดหมายเหตุ -->
     <div class="card" id="patrolFormCard">
       <label class="field-label" for="noteInput">หมายเหตุ / รายงานความผิดปกติ (ไม่บังคับ)</label>
       <textarea id="noteInput" placeholder="เช่น ประตูหลังล็อกเรียบร้อย, ไฟทางเดินเสีย 1 ดวง"></textarea>
-
-      <div style="margin-top:14px;">
-        <label class="field-label">แนบรูปถ่ายจุดตรวจ (ไม่บังคับ)</label>
-        <div class="photo-box">
-          <input type="file" id="photoInput" accept="image/*" capture="environment" />
-          <label for="photoInput" class="btn-outline" style="display:inline-block; cursor:pointer;">ถ่ายรูป / เลือกรูป</label>
-          <div class="muted-note" id="photoInfo">ระบบจะย่อขนาดรูปอัตโนมัติก่อนส่ง</div>
-          <img id="photoPreview" class="photo-preview" alt="ตัวอย่างรูปภาพ" />
-        </div>
-      </div>
     </div>
 
     <button type="button" class="btn btn-primary" id="submitBtn" disabled>ยืนยันการตรวจจุด</button>
 
     <div id="resultBox" class="status-box"></div>
+  </div>
+
+  <!-- โซนพิมพ์รายงาน PDF -->
+  <div id="printReportSection">
+    <div class="print-header">
+      <h2 id="printTitle">รายงานการตรวจจุด รปภ.</h2>
+      <div class="print-meta" id="printMeta"></div>
+    </div>
+    <div class="print-kpis" id="printKpis"></div>
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th>Guard ID</th>
+          <th>ชื่อ</th>
+          <th>จำนวนสแกน</th>
+          <th>จำนวนจุดไม่ซ้ำ</th>
+        </tr>
+      </thead>
+      <tbody id="printByGuardBody"></tbody>
+    </table>
+    <table class="print-table">
+      <thead id="printLogsHead"></thead>
+      <tbody id="printLogsBody"></tbody>
+    </table>
   </div>
 
   <script>
@@ -423,6 +453,7 @@
     const state = {
       lineUserId: '',
       displayName: '',
+      actorLabel: '',
       role: 'Security',
       tagId: '',
       mode: 'patrol',
@@ -430,8 +461,7 @@
       lat: null,
       lng: null,
       accuracy: null,
-      photoBase64: '',
-      photoMime: 'image/jpeg'
+      lastDashboard: null
     };
 
     const el = {
@@ -451,6 +481,7 @@
       dashPeriod: document.getElementById('dashPeriod'),
       dashDate: document.getElementById('dashDate'),
       dashMonth: document.getElementById('dashMonth'),
+      exportPdfBtn: document.getElementById('exportPdfBtn'),
       kpiTotal: document.getElementById('kpiTotal'),
       kpiValid: document.getElementById('kpiValid'),
       kpiOut: document.getElementById('kpiOut'),
@@ -483,12 +514,34 @@
       gpsDetail: document.getElementById('gpsDetail'),
       refreshGpsBtn: document.getElementById('refreshGpsBtn'),
       noteInput: document.getElementById('noteInput'),
-      photoInput: document.getElementById('photoInput'),
-      photoInfo: document.getElementById('photoInfo'),
-      photoPreview: document.getElementById('photoPreview'),
       submitBtn: document.getElementById('submitBtn'),
-      resultBox: document.getElementById('resultBox')
+      resultBox: document.getElementById('resultBox'),
+      printTitle: document.getElementById('printTitle'),
+      printMeta: document.getElementById('printMeta'),
+      printKpis: document.getElementById('printKpis'),
+      printByGuardBody: document.getElementById('printByGuardBody'),
+      printLogsHead: document.getElementById('printLogsHead'),
+      printLogsBody: document.getElementById('printLogsBody')
     };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function formatReportHeading(period, dateValue) {
+      if (period === 'month') {
+        const [y, m] = String(dateValue || '').split('-').map(Number);
+        const d = new Date(y || 2026, (m || 1) - 1, 1);
+        const label = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        return `รายงานการตรวจจุด รปภ. — รายเดือน (${label})`;
+      }
+      const [y, m, day] = String(dateValue || '').split('-').map(Number);
+      const d = new Date(y || 2026, (m || 1) - 1, day || 1);
+      const label = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      return `รายงานการตรวจจุด รปภ. — รายวัน (${label})`;
+    }
 
     function readUrlParams() {
       const params = new URLSearchParams(window.location.search);
@@ -566,6 +619,7 @@
         const profile = await liff.getProfile();
         state.lineUserId = profile.userId;
         state.displayName = profile.displayName || 'ผู้ใช้งาน';
+        state.actorLabel = state.displayName;
         el.userSubtitle.textContent = `เจ้าหน้าที่: ${state.displayName}`;
 
         if (state.mode === 'bind') {
@@ -614,7 +668,8 @@
 
         setModeUI('patrol');
         state.role = (data.guard && data.guard.role) || 'Security';
-        el.userSubtitle.textContent = `${data.guard.full_name} (${data.guard.guard_id})`;
+        state.actorLabel = `${data.guard.full_name} (${data.guard.guard_id})`;
+        el.userSubtitle.textContent = state.actorLabel;
         el.checkpointNameText.textContent = `${data.checkpoint.checkpoint_name} (${data.checkpoint.zone})`;
         if (['admin', 'superadmin'].includes(String(state.role).toLowerCase())) {
           el.openAdminBtn.classList.remove('hidden');
@@ -634,8 +689,9 @@
         return;
       }
       state.role = data.role;
+      state.actorLabel = `${data.actor.full_name} (${data.actor.guard_id})`;
       el.adminRoleBadge.textContent = data.role;
-      el.userSubtitle.textContent = `${data.actor.full_name} (${data.actor.guard_id})`;
+      el.userSubtitle.textContent = state.actorLabel;
       el.optRoleAdmin.classList.toggle('hidden', data.role !== 'Superadmin');
       renderGuardsTable(data.guards || []);
       renderCheckpointsTable(data.checkpoints || []);
@@ -653,14 +709,14 @@
         const nextStatus = g.status === 'Active' ? 'Inactive' : 'Active';
         return `
           <tr>
-            <td>${g.guard_id}</td>
-            <td>${g.full_name}</td>
-            <td>${g.role}</td>
+            <td>${escapeHtml(g.guard_id)}</td>
+            <td>${escapeHtml(g.full_name)}</td>
+            <td>${escapeHtml(g.role)}</td>
             <td>${g.line_user_id ? 'ผูกแล้ว' : 'ยังไม่ผูก'}</td>
-            <td><span class="badge ${g.status === 'Active' ? 'badge-ok' : 'badge-err'}">${g.status}</span></td>
+            <td><span class="badge ${g.status === 'Active' ? 'badge-ok' : 'badge-err'}">${escapeHtml(g.status)}</span></td>
             <td>
               ${canToggle
-                ? `<button type="button" class="btn-outline btn-sm" onclick="toggleGuardStatus('${g.guard_id}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>`
+                ? `<button type="button" class="btn-outline btn-sm" onclick="toggleGuardStatus('${escapeHtml(g.guard_id)}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>`
                 : '<span class="muted-note">จำกัดสิทธิ์</span>'}
             </td>
           </tr>
@@ -677,13 +733,13 @@
         const nextStatus = c.status === 'Active' ? 'Inactive' : 'Active';
         return `
           <tr>
-            <td>${c.sequence_no}</td>
-            <td>${c.tag_id}</td>
-            <td>${c.checkpoint_name}</td>
-            <td>${c.route_name}</td>
-            <td><span class="badge ${c.status === 'Active' ? 'badge-ok' : 'badge-err'}">${c.status}</span></td>
+            <td>${escapeHtml(c.sequence_no)}</td>
+            <td>${escapeHtml(c.tag_id)}</td>
+            <td>${escapeHtml(c.checkpoint_name)}</td>
+            <td>${escapeHtml(c.route_name)}</td>
+            <td><span class="badge ${c.status === 'Active' ? 'badge-ok' : 'badge-err'}">${escapeHtml(c.status)}</span></td>
             <td>
-              <button type="button" class="btn-outline btn-sm" onclick="toggleCheckpointStatus('${c.tag_id}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>
+              <button type="button" class="btn-outline btn-sm" onclick="toggleCheckpointStatus('${escapeHtml(c.tag_id)}', '${nextStatus}')">สลับเป็น ${nextStatus}</button>
             </td>
           </tr>
         `;
@@ -700,6 +756,8 @@
         date_value: dateValue
       });
       if (!data.ok) return;
+      state.lastDashboard = data;
+
       el.kpiTotal.textContent = data.summary.total || 0;
       el.kpiValid.textContent = data.summary.valid || 0;
       el.kpiOut.textContent = data.summary.out_of_range || 0;
@@ -707,9 +765,69 @@
 
       const rows = data.by_guard || [];
       el.dashByGuardBody.innerHTML = rows.length
-        ? rows.map((r) => `<tr><td>${r.guard_id}</td><td>${r.full_name || '-'}</td><td>${r.scans}</td><td>${r.unique_tags}</td></tr>`).join('')
+        ? rows.map((r) => `<tr><td>${escapeHtml(r.guard_id)}</td><td>${escapeHtml(r.full_name || '-')}</td><td>${r.scans}</td><td>${r.unique_tags}</td></tr>`).join('')
         : '<tr><td colspan="4">ไม่มีข้อมูลในช่วงที่เลือก</td></tr>';
     }
+
+    function buildPrintReport() {
+      const data = state.lastDashboard || { summary: {}, by_guard: [], logs: [] };
+      const period = el.dashPeriod.value;
+      const dateValue = period === 'month' ? el.dashMonth.value : el.dashDate.value;
+      const heading = formatReportHeading(period, dateValue);
+      const printedAt = new Date().toLocaleString('th-TH');
+
+      el.printTitle.textContent = heading;
+      el.printMeta.textContent = `ผู้ออกรายงาน: ${state.actorLabel || '-'} | พิมพ์เมื่อ: ${printedAt}`;
+
+      const s = data.summary || {};
+      el.printKpis.innerHTML = `
+        <div class="print-kpi"><div class="label">สแกนทั้งหมด</div><div class="val">${s.total || 0}</div></div>
+        <div class="print-kpi"><div class="label">ในระยะ (Valid)</div><div class="val">${s.valid || 0}</div></div>
+        <div class="print-kpi"><div class="label">นอกระยะ</div><div class="val">${s.out_of_range || 0}</div></div>
+        <div class="print-kpi"><div class="label">เจ้าหน้าที่ที่สแกน</div><div class="val">${s.active_guards || 0}</div></div>
+      `;
+
+      const byGuard = data.by_guard || [];
+      el.printByGuardBody.innerHTML = byGuard.length
+        ? byGuard.map((r) => `<tr><td>${escapeHtml(r.guard_id)}</td><td>${escapeHtml(r.full_name || '-')}</td><td>${r.scans}</td><td>${r.unique_tags}</td></tr>`).join('')
+        : '<tr><td colspan="4">ไม่มีข้อมูลสรุปรายบุคคล</td></tr>';
+
+      const logs = data.logs || [];
+      if (period === 'month') {
+        el.printLogsHead.innerHTML = '<tr><th>จุดที่สแกน</th><th>วัน-เวลาที่สแกน</th><th>สแกนโดย</th><th>GPS</th></tr>';
+        el.printLogsBody.innerHTML = logs.length
+          ? logs.map((r) => `
+              <tr>
+                <td>${escapeHtml(r.checkpoint_name || r.tag_id)}</td>
+                <td>${escapeHtml(r.timestamp || '')}</td>
+                <td>${escapeHtml(r.guard_name ? `${r.guard_name} (${r.guard_id})` : r.guard_id)}</td>
+                <td>${escapeHtml(r.gps_status || '')}</td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="4">ไม่มีรายการสแกนในเดือนนี้</td></tr>';
+      } else {
+        el.printLogsHead.innerHTML = '<tr><th>จุดที่สแกน</th><th>เวลา</th><th>สแกนโดยใคร</th><th>GPS</th></tr>';
+        el.printLogsBody.innerHTML = logs.length
+          ? logs.map((r) => {
+              const ts = String(r.timestamp || '');
+              const timeOnly = ts.includes(' ') ? ts.split(' ')[1] : ts;
+              return `
+                <tr>
+                  <td>${escapeHtml(r.checkpoint_name || r.tag_id)}</td>
+                  <td>${escapeHtml(timeOnly)}</td>
+                  <td>${escapeHtml(r.guard_name ? `${r.guard_name} (${r.guard_id})` : r.guard_id)}</td>
+                  <td>${escapeHtml(r.gps_status || '')}</td>
+                </tr>
+              `;
+            }).join('')
+          : '<tr><td colspan="4">ไม่มีรายการสแกนในวันนี้</td></tr>';
+      }
+    }
+
+    el.exportPdfBtn.addEventListener('click', () => {
+      buildPrintReport();
+      window.print();
+    });
 
     window.toggleGuardStatus = async (guardId, status) => {
       const data = await postGas({
@@ -905,54 +1023,6 @@
       );
     }
 
-    function compressImage(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            const maxW = 1024;
-            let w = img.width;
-            let h = img.height;
-            if (w > maxW) {
-              h = Math.round((h * maxW) / w);
-              w = maxW;
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.72));
-          };
-          img.onerror = reject;
-          img.src = ev.target.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    el.photoInput.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) {
-        state.photoBase64 = '';
-        el.photoPreview.style.display = 'none';
-        el.photoInfo.textContent = 'ระบบจะย่อขนาดรูปอัตโนมัติก่อนส่ง';
-        return;
-      }
-      try {
-        el.photoInfo.textContent = 'กำลังย่อขนาดรูป...';
-        const dataUrl = await compressImage(file);
-        state.photoBase64 = dataUrl;
-        state.photoMime = 'image/jpeg';
-        el.photoPreview.src = dataUrl;
-        el.photoPreview.style.display = 'block';
-        el.photoInfo.textContent = 'แนบรูปเรียบร้อยแล้ว';
-      } catch (_) {
-        el.photoInfo.textContent = 'ไม่สามารถอ่านไฟล์รูปได้ กรุณาลองใหม่';
-      }
-    });
-
     el.refreshGpsBtn.addEventListener('click', requestGps);
 
     el.submitBtn.addEventListener('click', async () => {
@@ -967,9 +1037,7 @@
         scan_method: state.scanMethod,
         lat: state.lat,
         lng: state.lng,
-        note: el.noteInput.value.trim(),
-        photo_base64: state.photoBase64,
-        photo_mime: state.photoMime
+        note: el.noteInput.value.trim()
       };
 
       try {
