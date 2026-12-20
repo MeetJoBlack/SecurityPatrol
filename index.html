@@ -56,17 +56,20 @@
     .badge-err { background: var(--err-bg); color: var(--err); }
 
     label.field-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-    textarea {
+    input[type="text"], input[type="tel"], textarea {
       width: 100%;
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 14px;
-      resize: vertical;
-      min-height: 76px;
       outline: none;
+      background: #fff;
     }
-    textarea:focus { border-color: var(--accent); }
+    input[type="text"]:focus, input[type="tel"]:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 76px; }
+
+    .field-group { margin-bottom: 12px; }
+    .field-group:last-child { margin-bottom: 0; }
 
     .photo-box {
       border: 1.5px dashed #cbd5e1;
@@ -90,6 +93,7 @@
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--border); padding: 9px 12px; font-size: 13px; border-radius: 10px; width: auto; }
 
     .status-box {
@@ -105,6 +109,7 @@
     .status-err { background: var(--err-bg); color: var(--err); }
 
     .muted-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
@@ -114,7 +119,33 @@
       <p id="userSubtitle">กำลังเชื่อมต่อ LINE...</p>
     </div>
 
-    <div class="card">
+    <!-- การ์ดผูกบัญชี LINE (แสดงเมื่อ mode=bind หรือยังไม่ได้ผูกบัญชี) -->
+    <div class="card hidden" id="bindCard">
+      <h2 style="margin:0 0 6px; font-size:16px;">ผูกบัญชี LINE กับรหัสเจ้าหน้าที่</h2>
+      <p class="muted-note" style="margin:0 0 12px;">
+        ผูกเพียงครั้งเดียว ระบบจะผูกบัญชี LINE นี้กับรหัสเจ้าหน้าที่ของคุณอัตโนมัติ
+      </p>
+
+      <div class="field-group">
+        <label class="field-label" for="bindGuardId">รหัสเจ้าหน้าที่ (Guard ID)</label>
+        <input type="text" id="bindGuardId" placeholder="เช่น LP000" autocomplete="off" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="bindCode">รหัสผูกบัญชีแบบใช้ครั้งเดียว (Bind Code - ถ้ามี)</label>
+        <input type="text" id="bindCode" placeholder="เช่น 4829" autocomplete="off" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="bindPhone">เบอร์โทรศัพท์ (ใช้ยืนยันกรณีไม่มี Bind Code)</label>
+        <input type="tel" id="bindPhone" placeholder="เช่น 0869633983" autocomplete="tel" />
+      </div>
+
+      <button type="button" class="btn btn-accent" id="bindSubmitBtn">ยืนยันการผูกบัญชี LINE</button>
+    </div>
+
+    <!-- การ์ดข้อมูลจุดตรวจ -->
+    <div class="card" id="patrolInfoCard">
       <div class="row">
         <span class="label">รหัสจุดตรวจ (Tag ID)</span>
         <span class="value" id="tagIdText">-</span>
@@ -137,7 +168,8 @@
       <div class="muted-note" id="gpsDetail"></div>
     </div>
 
-    <div class="card">
+    <!-- การ์ดหมายเหตุและรูปถ่าย -->
+    <div class="card" id="patrolFormCard">
       <label class="field-label" for="noteInput">หมายเหตุ / รายงานความผิดปกติ (ไม่บังคับ)</label>
       <textarea id="noteInput" placeholder="เช่น ประตูหลังล็อกเรียบร้อย, ไฟทางเดินเสีย 1 ดวง"></textarea>
 
@@ -159,14 +191,15 @@
 
   <script>
     // ====== ตั้งค่าให้ตรงกับระบบของคุณ ======
-    const LIFF_ID = '2013296953-sZyfVFrN'; // เช่น 2001234567-AbCdEfGh
-    const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwp4rfpj4OgylEMLrycr5n_FkMb-eyTexyIZcLm9EDgHqQz3i-QPYSoAUD2QS4RzGRq/exec'; // URL หลัง Deploy Code.gs (/exec)
+    const LIFF_ID = '2013296953-sZyfVFrN';
+    const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwp4rfpj4OgylEMLrycr5n_FkMb-eyTexyIZcLm9EDgHqQz3i-QPYSoAUD2QS4RzGRq/exec';
     // ======================================
 
     const state = {
       lineUserId: '',
       displayName: '',
       tagId: '',
+      mode: 'patrol',
       scanMethod: 'NFC',
       lat: null,
       lng: null,
@@ -177,6 +210,13 @@
 
     const el = {
       userSubtitle: document.getElementById('userSubtitle'),
+      bindCard: document.getElementById('bindCard'),
+      bindGuardId: document.getElementById('bindGuardId'),
+      bindCode: document.getElementById('bindCode'),
+      bindPhone: document.getElementById('bindPhone'),
+      bindSubmitBtn: document.getElementById('bindSubmitBtn'),
+      patrolInfoCard: document.getElementById('patrolInfoCard'),
+      patrolFormCard: document.getElementById('patrolFormCard'),
       tagIdText: document.getElementById('tagIdText'),
       checkpointNameText: document.getElementById('checkpointNameText'),
       scanMethodBadge: document.getElementById('scanMethodBadge'),
@@ -193,9 +233,12 @@
 
     function readUrlParams() {
       const params = new URLSearchParams(window.location.search);
+      state.mode = (params.get('mode') || 'patrol').trim().toLowerCase();
       state.tagId = (params.get('tag') || params.get('tag_id') || '').trim();
       const methodParam = (params.get('method') || 'NFC').trim().toUpperCase();
-      state.scanMethod = methodParam === 'QR' ? 'QR_Fallback' : (methodParam === 'MANUAL' ? 'Manual_Override' : 'NFC');
+      state.scanMethod = methodParam === 'QR'
+        ? 'QR_Fallback'
+        : (methodParam === 'MANUAL' ? 'Manual_Override' : 'NFC');
 
       el.tagIdText.textContent = state.tagId || 'ไม่พบรหัสจุดตรวจ';
       el.scanMethodBadge.textContent = state.scanMethod;
@@ -204,10 +247,31 @@
       }
     }
 
+    function showBindUI(reasonHtml) {
+      el.bindCard.classList.remove('hidden');
+      el.patrolInfoCard.classList.add('hidden');
+      el.patrolFormCard.classList.add('hidden');
+      el.submitBtn.classList.add('hidden');
+      if (reasonHtml) {
+        showResult('warn', reasonHtml);
+      }
+    }
+
+    function showPatrolUI() {
+      el.bindCard.classList.add('hidden');
+      el.patrolInfoCard.classList.remove('hidden');
+      el.patrolFormCard.classList.remove('hidden');
+      el.submitBtn.classList.remove('hidden');
+    }
+
     function showResult(type, html) {
       el.resultBox.className = 'status-box ' + (type === 'ok' ? 'status-ok' : type === 'warn' ? 'status-warn' : 'status-err');
       el.resultBox.innerHTML = html;
       el.resultBox.style.display = 'block';
+    }
+
+    function hideResult() {
+      el.resultBox.style.display = 'none';
     }
 
     async function initLiff() {
@@ -222,14 +286,21 @@
         state.displayName = profile.displayName || 'ผู้ใช้งาน';
         el.userSubtitle.textContent = `เจ้าหน้าที่: ${state.displayName}`;
 
+        if (state.mode === 'bind') {
+          showBindUI('');
+          return;
+        }
+
         if (!state.tagId) {
           el.checkpointNameText.textContent = 'ไม่พบ tag_id ในลิงก์';
           showResult('err', 'กรุณาแตะป้าย NFC ใหม่อีกครั้ง เนื่องจากลิงก์ไม่มีรหัสจุดตรวจ');
           return;
         }
 
-        await loadCheckpointInfo();
-        el.submitBtn.disabled = false;
+        const authorized = await loadCheckpointInfo();
+        if (authorized) {
+          el.submitBtn.disabled = false;
+        }
       } catch (err) {
         el.userSubtitle.textContent = 'เชื่อมต่อ LINE ไม่สำเร็จ';
         showResult('err', 'เกิดข้อผิดพลาดในการเปิด LINE LIFF: ' + err.message);
@@ -245,20 +316,82 @@
         if (!data.ok) {
           el.checkpointNameText.textContent = 'ไม่สามารถตรวจสอบได้';
           if (data.error === 'UNAUTHORIZED') {
-            showResult('err', `บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้งาน<br><small>LINE User ID: ${state.lineUserId}</small>`);
+            showBindUI('บัญชี LINE นี้ยังไม่ได้ผูกกับรหัสเจ้าหน้าที่ กรุณากรอกข้อมูลด้านล่างเพื่อผูกบัญชี');
             el.submitBtn.disabled = true;
-          } else {
-            showResult('warn', 'ไม่พบข้อมูลจุดตรวจในระบบ หรือจุดตรวจถูกปิดใช้งาน');
+            return false;
           }
+          showResult('warn', 'ไม่พบข้อมูลจุดตรวจในระบบ หรือจุดตรวจถูกปิดใช้งาน');
+          return false;
+        }
+
+        showPatrolUI();
+        el.userSubtitle.textContent = `${data.guard.full_name} (${data.guard.guard_id})`;
+        el.checkpointNameText.textContent = `${data.checkpoint.checkpoint_name} (${data.checkpoint.zone})`;
+        return true;
+      } catch (_) {
+        el.checkpointNameText.textContent = state.tagId;
+        return true;
+      }
+    }
+
+    el.bindSubmitBtn.addEventListener('click', async () => {
+      const guardId = el.bindGuardId.value.trim();
+      const bindCode = el.bindCode.value.trim();
+      const phone = el.bindPhone.value.trim();
+
+      if (!guardId || (!bindCode && !phone)) {
+        showResult('err', 'กรุณากรอกรหัสเจ้าหน้าที่ และกรอก Bind Code หรือเบอร์โทรศัพท์');
+        return;
+      }
+
+      el.bindSubmitBtn.disabled = true;
+      el.bindSubmitBtn.textContent = 'กำลังผูกบัญชี...';
+      hideResult();
+
+      try {
+        const res = await fetch(GAS_WEBAPP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'bind',
+            line_user_id: state.lineUserId,
+            guard_id: guardId,
+            bind_code: bindCode,
+            phone: phone
+          })
+        });
+        const data = await res.json();
+
+        if (!data.ok) {
+          const map = {
+            MISSING_BIND_FIELDS: 'กรุณากรอกข้อมูลให้ครบถ้วน',
+            GUARD_NOT_FOUND: 'ไม่พบรหัสเจ้าหน้าที่นี้ในระบบ',
+            GUARD_INACTIVE: 'บัญชีเจ้าหน้าที่นี้ถูกปิดใช้งาน',
+            ALREADY_BOUND_TO_OTHER_USER: 'รหัสเจ้าหน้าที่นี้ถูกผูกกับบัญชี LINE อื่นแล้ว กรุณาแจ้งหัวหน้างาน',
+            VERIFICATION_FAILED: 'Bind Code หรือเบอร์โทรศัพท์ไม่ถูกต้อง'
+          };
+          showResult('err', map[data.error] || `ผูกบัญชีไม่สำเร็จ (${data.error})`);
+          el.bindSubmitBtn.disabled = false;
+          el.bindSubmitBtn.textContent = 'ยืนยันการผูกบัญชี LINE';
           return;
         }
 
-        el.userSubtitle.textContent = `${data.guard.full_name} (${data.guard.guard_id})`;
-        el.checkpointNameText.textContent = `${data.checkpoint.checkpoint_name} (${data.checkpoint.zone})`;
-      } catch (_) {
-        el.checkpointNameText.textContent = state.tagId;
+        showResult('ok', `<strong>ผูกบัญชีสำเร็จ!</strong><br>เจ้าหน้าที่: ${data.full_name || data.guard_id} (${data.guard_id})`);
+
+        if (state.tagId) {
+          const authorized = await loadCheckpointInfo();
+          if (authorized) {
+            el.submitBtn.disabled = false;
+          }
+        } else {
+          el.bindSubmitBtn.textContent = 'ผูกบัญชีเรียบร้อยแล้ว';
+        }
+      } catch (err) {
+        showResult('err', 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ: ' + err.message);
+        el.bindSubmitBtn.disabled = false;
+        el.bindSubmitBtn.textContent = 'ยืนยันการผูกบัญชี LINE';
       }
-    }
+    });
 
     function requestGps() {
       if (!navigator.geolocation) {
@@ -293,7 +426,6 @@
       );
     }
 
-    // ย่อรูปให้กว้างไม่เกิน 1024px ก่อนส่งเพื่อลดขนาด payload
     function compressImage(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -347,9 +479,10 @@
     el.submitBtn.addEventListener('click', async () => {
       el.submitBtn.disabled = true;
       el.submitBtn.textContent = 'กำลังบันทึก...';
-      el.resultBox.style.display = 'none';
+      hideResult();
 
       const payload = {
+        action: 'scan',
         line_user_id: state.lineUserId,
         tag_id: state.tagId,
         scan_method: state.scanMethod,
@@ -370,7 +503,7 @@
 
         if (!data.ok) {
           const msgMap = {
-            GUARD_NOT_AUTHORIZED: 'บัญชีนี้ไม่มีสิทธิ์บันทึกการตรวจจุด',
+            GUARD_NOT_AUTHORIZED: 'บัญชีนี้ยังไม่ได้ผูกสิทธิ์หรือไม่มีสิทธิ์บันทึกการตรวจจุด',
             INVALID_OR_INACTIVE_TAG: 'ไม่พบรหัสจุดตรวจนี้ในระบบ หรือถูกปิดใช้งาน',
             DUPLICATE_SCAN: data.message || 'เพิ่งสแกนจุดนี้ไปเมื่อสักครู่ กรุณารอสักครู่แล้วลองใหม่',
             MISSING_FIELDS: 'ข้อมูลไม่ครบ กรุณาแตะป้าย NFC ใหม่อีกครั้ง'
@@ -382,7 +515,9 @@
         }
 
         const isOkGps = data.gps_status === 'Valid';
-        const distText = data.distance_m !== '' ? `${data.distance_m} ม. (กำหนดไม่เกิน ${data.allowed_radius_m} ม.)` : 'ไม่ได้ส่งพิกัด GPS';
+        const distText = data.distance_m !== ''
+          ? `${data.distance_m} ม. (กำหนดไม่เกิน ${data.allowed_radius_m} ม.)`
+          : 'ไม่ได้ส่งพิกัด GPS';
         showResult(
           isOkGps ? 'ok' : 'warn',
           `<strong>บันทึกสำเร็จ! (${data.log_id})</strong><br>` +
@@ -398,7 +533,6 @@
       }
     });
 
-    // เริ่มทำงาน
     readUrlParams();
     requestGps();
     initLiff();
