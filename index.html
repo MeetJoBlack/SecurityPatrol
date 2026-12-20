@@ -240,6 +240,7 @@
 
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
           <button type="button" class="btn-outline" id="exportPdfBtn">พิมพ์ / บันทึกเป็น PDF</button>
+          <button type="button" class="btn-outline hidden" id="openExternalBtn">เปิดใน Chrome / Safari เพื่อพิมพ์</button>
           <span class="muted-note" style="margin:0;">หากเปิดใน LINE แล้วไม่ขึ้น Save as PDF ให้เปิดใน Safari/Chrome</span>
         </div>
 
@@ -482,6 +483,7 @@
       dashDate: document.getElementById('dashDate'),
       dashMonth: document.getElementById('dashMonth'),
       exportPdfBtn: document.getElementById('exportPdfBtn'),
+      openExternalBtn: document.getElementById('openExternalBtn'),
       kpiTotal: document.getElementById('kpiTotal'),
       kpiValid: document.getElementById('kpiValid'),
       kpiOut: document.getElementById('kpiOut'),
@@ -824,9 +826,27 @@
       }
     }
 
+    el.openExternalBtn.addEventListener('click', () => {
+      const url = window.location.href;
+      if (typeof liff !== 'undefined' && liff.isInClient()) {
+        liff.openWindow({ url, external: true });
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+
     el.exportPdfBtn.addEventListener('click', () => {
-      buildPrintReport();
-      window.print();
+      try {
+        buildPrintReport();
+        if (typeof liff !== 'undefined' && liff.isInClient()) {
+          el.openExternalBtn.classList.remove('hidden');
+          showResult('warn', 'LINE ไม่รองรับการสั่งพิมพ์ PDF โดยตรง กรุณากดปุ่ม "เปิดใน Chrome / Safari เพื่อพิมพ์" ด้านบน');
+          return;
+        }
+        window.print();
+      } catch (err) {
+        showResult('err', 'เปิดหน้ารายงานไม่สำเร็จ: ' + err.message);
+      }
     });
 
     window.toggleGuardStatus = async (guardId, status) => {
